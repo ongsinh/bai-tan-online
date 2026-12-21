@@ -36,7 +36,7 @@ export class OnlineTable {
   }
 
   constructor(d, onView, onGone) {
-    Object.assign(this, { code: d.view.code, v: 0, onView, onGone, dead: false, slow: 0 });
+    Object.assign(this, { code: d.view.code, v: 0, c: -1, voice: 0, onSocial: null, onView, onGone, dead: false, slow: 0 });
     this.wake = () => { if (!document.hidden) this.schedule(0); };
     document.addEventListener('visibilitychange', this.wake);
     addEventListener('online', this.wake);
@@ -44,7 +44,9 @@ export class OnlineTable {
   }
 
   take(d) {
-    if (this.dead || d.v < this.v) return; // phản hồi cũ tới muộn
+    if (this.dead) return;
+    this.social(d);
+    if (d.v < this.v) return; // phản hồi cũ tới muộn
     this.v = d.v;
     if (d.view) {
       this.view = d.view;
@@ -54,20 +56,29 @@ export class OnlineTable {
     this.schedule();
   }
 
+  /** Chat + thoại đi kèm phản hồi. Bỏ tin đã nhận (hai lần hỏi có thể chồng nhau). */
+  social(d) {
+    if (d.c === undefined || !this.onSocial || d.asked === false) return;
+    const chat = d.chat?.filter(m => m.seq > this.c);
+    this.c = Math.max(this.c, d.c);
+    this.onSocial({ ...d, chat });
+  }
+
   schedule(ms) {
     clearTimeout(this.timer);
     if (this.dead) return;
     if (ms === undefined) {
-      const playing = this.view.status === 'playing';
-      ms = document.hidden ? 5000 : playing ? 1000 : 2000;
-      if (playing && this.dueAt !== null) ms = Math.min(ms, Math.max(250, this.dueAt - performance.now() + 60));
+      ms = document.hidden ? 5000 : 1000;
+      if (this.view.status === 'playing' && this.dueAt !== null) ms = Math.min(ms, Math.max(250, this.dueAt - performance.now() + 60));
     }
     this.timer = setTimeout(() => this.poll(), ms);
   }
 
   async poll() {
+    const asked = !!this.onSocial;
     try {
-      const d = await api(`?code=${this.code}&v=${this.v}`);
+      const d = await api(`?code=${this.code}&v=${this.v}&m=${this.voice}${asked ? '&c=' + this.c : ''}`);
+      d.asked = asked;
       if (this.slow) this.onView(this.view);
       this.slow = 0;
       this.take(d);
@@ -77,6 +88,11 @@ export class OnlineTable {
       if (++this.slow === 2) this.onGone(null, e.message);
       this.schedule(Math.min(8000, 1000 * 2 ** this.slow));
     }
+  }
+
+  /** Gọi server mà không đổi trạng thái bàn (chat, cảm xúc, báo cáo, vé thoại). */
+  call(type, p = {}) {
+    return api('', { ...p, type, code: this.code });
   }
 
   async act(type, p = {}) {

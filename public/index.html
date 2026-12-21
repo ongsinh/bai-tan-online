@@ -13,6 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@700;800&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/app.css">
+<link rel="stylesheet" href="/css/social.css">
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -41,6 +42,7 @@
       <div class="home-tools">
         <button class="tile" data-open="guide"><i>📖</i>Cách chơi</button>
         <button class="tile" data-open="news"><i>📝</i>Có gì mới</button>
+        <button class="tile" data-open="settings"><i>⚙️</i>Cài đặt</button>
       </div>
       <p class="note">Bài 52 lá · chỉ chơi cho vui, không tiền thật.</p>
     </div>
@@ -53,6 +55,7 @@
     <div class="lobby-head">
       <button class="chip" id="btn-leave-lobby">← Thoát</button>
       <div class="code-box" id="code-box">Mã phòng <b id="room-code"></b> <button class="chip" id="btn-copy">Sao chép link</button></div>
+      <button class="chip ic" data-open="settings" title="Cài đặt" aria-label="Cài đặt">⚙️</button>
     </div>
     <div class="lobby-grid">
       <section class="panel">
@@ -78,17 +81,39 @@
     <span class="cd" id="cd" role="timer"></span>
     <div class="tools">
       <button class="chip ic" id="btn-sound" title="Âm thanh" aria-label="Âm thanh"></button>
+      <button class="chip ic" data-open="settings" title="Cài đặt" aria-label="Cài đặt">⚙️</button>
       <button class="chip ic" data-open="guide" title="Cách chơi" aria-label="Cách chơi">📖</button>
     </div>
   </header>
   <div class="arena">
     <div class="seats" id="seats"></div>
     <div class="felt"><div class="pile" id="pile"></div><div class="tbl" id="tbl"></div></div>
-    <div class="msg" id="msg" aria-live="polite"></div>
+    <div class="msgrow"><div id="dock-slot"></div><div class="msg" id="msg" aria-live="polite"></div><button class="round-btn" id="btn-react" aria-label="Thả cảm xúc" title="Thả cảm xúc" hidden>😂</button></div>
     <div class="acts" id="acts"></div>
     <div class="hand" id="hand"></div>
   </div>
 </main>
+
+<!-- CHAT + THOẠI (chỉ phòng online) -->
+<div class="dock" id="dock" hidden>
+  <button id="tab-chat" aria-label="Chat phòng" title="Chat phòng">💬<b></b></button>
+  <button id="tab-voice" aria-label="Kênh thoại" title="Kênh thoại">🎙️<b></b></button>
+</div>
+<div class="peek" id="peek" hidden></div>
+<div class="voice-pop" id="voice-pop" role="status" hidden><p id="voice-pop-text"></p><div><button class="vb pri" id="voice-now">🎧 Vào luôn</button><button class="vb" id="voice-later">Để sau</button></div></div>
+<section class="side" id="chat" aria-label="Chat phòng" hidden>
+  <header><span>💬 Chat phòng</span><button id="chat-off" title="Ẩn nút chat trong ván (bật lại ở Cài đặt)" aria-label="Ẩn nút chat trong ván">🙈</button><button data-close aria-label="Đóng">✕</button></header>
+  <p class="hint" id="kick-hint" hidden>Chủ phòng: bấm vào tên để mời ra khỏi phòng</p>
+  <div class="chat-list" id="chat-list" aria-live="polite"></div>
+  <form id="chat-form"><input id="chat-input" maxlength="200" placeholder="Nhắn cả phòng…" aria-label="Nội dung tin" autocomplete="off" enterkeyhint="send"><button aria-label="Gửi">➤</button></form>
+</section>
+<section class="side voice" id="voice" aria-label="Kênh thoại" hidden>
+  <header><span>🎙️ Kênh thoại <small id="voice-count"></small></span><button data-close aria-label="Thu gọn">✕</button></header>
+  <div class="voice-bar" id="voice-bar"></div>
+  <p class="hint" id="voice-note" role="status"></p>
+  <ul class="voice-list" id="voice-list"></ul>
+</section>
+<div class="react" id="react" hidden></div>
 
 <div class="modal" id="modal" role="dialog" aria-modal="true"><div class="modal-box" id="modal-box"></div></div>
 <div class="toast" id="toast" role="status"></div>

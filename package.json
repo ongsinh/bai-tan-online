@@ -3,11 +3,15 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "node --env-file=.env.local scripts/dev.mjs",
     "migrate": "node --env-file=.env.local scripts/migrate.mjs",
     "test": "node --test \"test/*.test.mjs\""
   },
-  "dependencies": { "@neondatabase/serverless": "^1.0.0" }
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.0"
+  }
 }

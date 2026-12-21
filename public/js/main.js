@@ -1,7 +1,8 @@
 import { beats, addRanks, suitOf, rankOf, SUIT_NAMES } from './engine.js';
 import { cardBack, card, suitIcon, cardName } from './cards.js';
 import { OnlineTable, LocalTable } from './net.js';
-import { sound, soundOn, toggleSound } from './sound.js';
+import { sound, soundOn, toggleSound, setVolume } from './sound.js';
+import * as social from './social.js';
 import { GUIDE, NEWS } from './text.js';
 
 const $ = id => document.getElementById(id);
@@ -42,9 +43,13 @@ function closeModal() {
 const avatar = (name, i) => `<span class="av" style="background:${COLORS[i % 6]}">${esc([...name][0].toUpperCase())}</span>`;
 
 // ───────── vào / ra bàn ─────────
-function sit(t) { table = t; }
+function sit(t) {
+  table = t;
+  if (t instanceof OnlineTable) social.attach(t);
+}
 function goHome(msg) {
   table?.stop();
+  social.detach();
   table = view = null;
   sel.clear();
   modalKind = null;
@@ -138,7 +143,10 @@ function renderLobby() {
 $('screen-lobby').onclick = e => {
   const b = e.target.closest('button');
   if (!b) return;
-  if (b.dataset.kick) act('kick', { id: b.dataset.kick });
+  if (b.dataset.kick) {
+    const m = view.members.find(x => x.id === b.dataset.kick);
+    if (m && (m.bot || confirm(`Mời ${m.name} ra khỏi phòng? Người này sẽ không vào lại được phòng này.`))) act('kick', { id: m.id });
+  }
   else if (b.dataset.act) act(b.dataset.act);
   else if (b.dataset.opt) {
     const opts = { [b.dataset.opt]: JSON.parse(b.dataset.val) };
@@ -225,7 +233,7 @@ function renderGame() {
     const lost = g.result?.type === 'loser' && g.result.loser === i;
     const cls = [i === g.mine && 'me', s.out ? 'out' : lost ? 'lose' : i === g.att ? 'att' : i === g.def && 'def'].filter(Boolean).join(' ');
     const badge = s.out ? `✓ Hạng ${s.out}` : lost ? 'Thua' : i === g.att ? '⚔️ Tấn' : i === g.def ? (g.take || g.phase === 'taking' ? '😵 Ôm' : '🛡️ Đỡ') : s.passed && g.phase !== 'sweep' && g.phase !== 'attack' ? 'Xong' : '';
-    return `<div class="seat ${cls}">${badge ? `<span class="role">${badge}</span>` : ''}${team ? `<span class="dot t${i % 2}" title="Đội ${i % 2 + 1}"></span>` : ''}${avatar(s.name, i)}
+    return `<div class="seat ${cls}" data-pid="${esc(s.id)}">${badge ? `<span class="role">${badge}</span>` : ''}${team ? `<span class="dot t${i % 2}" title="Đội ${i % 2 + 1}"></span>` : ''}${avatar(s.name, i)}
       <b>${esc(s.name)}${you(s, i, g)}</b><small>${s.out ? 'Hết bài' : `🂠 ${s.n} lá`}${s.sub ? ' · máy thay' : ''}</small></div>`;
   }).join('');
 
@@ -358,13 +366,38 @@ $('modal').onclick = e => {
   else if (m) act(m); // start | lobby
 };
 addEventListener('keydown', e => { if (e.key === 'Escape' && modalKind && modalKind !== 'sum') closeModal(); });
-for (const b of document.querySelectorAll('[data-open]')) {
-  b.onclick = () => openModal('info', (b.dataset.open === 'guide' ? GUIDE : NEWS) + '<div class="btns"><button class="btn pri" data-m="close">Đã hiểu</button></div>');
+function openSettings() {
+  const s = social.settings;
+  const range = (k, label, hint = '') => `<label class="set"><b>${label}</b><input type="range" min="0" max="100" step="5" value="${s[k]}" data-set="${k}"><output>${s[k]}</output>${hint}</label>`;
+  const flip = (k, label, yes, no) => `<div class="set"><b>${label}</b><div class="seg">${[[true, yes], [false, no]].map(([v, t]) => `<button data-flip="${k}" data-val="${v}" aria-pressed="${s[k] === v}">${t}</button>`).join('')}</div></div>`;
+  openModal('info', `<h2>⚙️ Cài đặt</h2>${flip('chatBtn', '💬 Nút chat phòng trong ván', 'Hiện', 'Ẩn')}${flip('ping', '📨 Âm báo khi có tin mới', 'Bật', 'Tắt')}${range('sfx', '🔔 Âm lượng hiệu ứng')}${range('voice', '🎙️ Âm lượng kênh thoại', '<small>Trên iPhone hãy dùng phím âm lượng của máy; kéo về 0 vẫn tắt tiếng được.</small>')}
+    <p class="note">Cài đặt được nhớ trên máy này.</p><div class="btns"><button class="btn pri" data-m="close">Xong</button></div>`);
 }
+$('modal-box').addEventListener('input', e => {
+  const k = e.target.dataset.set;
+  if (!k) return;
+  e.target.nextElementSibling.textContent = e.target.value;
+  social.setSetting(k, +e.target.value);
+  if (k === 'sfx') setVolume(e.target.value / 100);
+});
+$('modal-box').addEventListener('change', e => { if (e.target.dataset.set === 'sfx') sound('defend'); });
+$('modal-box').addEventListener('click', e => {
+  const b = e.target.closest('[data-flip]');
+  if (!b) return;
+  social.setSetting(b.dataset.flip, b.dataset.val === 'true');
+  for (const x of b.parentElement.children) x.setAttribute('aria-pressed', x === b);
+});
+for (const b of document.querySelectorAll('[data-open]')) b.onclick = () => (b.dataset.open === 'settings' ? openSettings() : openInfo(b));
+function openInfo(b) {
+  openModal('info', (b.dataset.open === 'guide' ? GUIDE : NEWS) + '<div class="btns"><button class="btn pri" data-m="close">Đã hiểu</button></div>');
+}
+social.init(toast);
+setVolume(social.settings.sfx / 100);
 
 function render() {
   if (!view) return;
   if (view.status === 'lobby') { screen('lobby'); renderLobby(); } else { screen('game'); renderGame(); }
+  if (!view.local) social.update(view, view.status === 'playing' && ['attack', 'defend'].includes(myRole(view.g)));
 }
 setInterval(() => {
   const show = view?.status === 'playing' && deadline !== null && view.g.phase !== 'sweep';

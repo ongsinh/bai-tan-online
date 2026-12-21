@@ -32,3 +32,23 @@ create table if not exists tan_games (
   ended_at   timestamptz not null default now()
 );
 create index if not exists tan_games_ended on tan_games (ended_at desc);
+
+-- Chat phòng + thả cảm xúc. seq tăng dưới khoá dòng của tan_rooms nên thứ tự seq = thứ tự ghi, không bao giờ sót tin.
+alter table tan_rooms add column if not exists chat_seq integer not null default 0;
+create table if not exists tan_chat (
+  code       text        not null references tan_rooms (code) on delete cascade,
+  seq        integer     not null,
+  pid        text        not null,
+  name       text        not null,
+  kind       text        not null,                 -- chat | react | hide (body = seq của tin bị ẩn)
+  body       text        not null,
+  cid        text        not null,                 -- mã do máy gửi sinh, để gửi lại không bị trùng
+  reporters  text[]      not null default '{}',
+  hidden     boolean     not null default false,
+  created_at timestamptz not null default now(),
+  primary key (code, seq),
+  unique (code, pid, cid)
+);
+
+-- Kênh thoại: 0 = ngoài kênh, 1 = chỉ nghe, 2 = bật mic.
+alter table tan_presence add column if not exists voice smallint not null default 0;

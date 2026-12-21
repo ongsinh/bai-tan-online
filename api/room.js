@@ -1,6 +1,9 @@
 // API duy nhất của game. GET = hỏi trạng thái (polling), POST = hành động.
 import { createHash, randomInt } from 'node:crypto';
 import { neon } from '@neondatabase/serverless';
+import { mask } from '../public/js/filter.js';
+import { CHAT_MAX, REACT_COOLDOWN, VOICE_MAX, isReact } from '../public/js/social-rules.js';
+import { voiceReady, voiceTicket, voiceRemove } from './_livekit.js';
 import { createRoom, roomAction, tickRoom, roomDue, viewFor, isEmpty } from '../public/js/room.js';
 
 let db;
@@ -26,15 +29,27 @@ function codeOf(v) {
   return c;
 }
 
-/** Đọc phòng + ghi nhận người này còn online. state chỉ được trả về khi có gì đó để xử lý. */
-async function load(code, pid, v) {
+/**
+ * Đọc phòng + ghi nhận người này còn online. state chỉ được trả về khi có gì đó để xử lý.
+ * c: tin chat cuối cùng đã nhận (-1 = lấy lịch sử, null = không lấy). m: tình trạng thoại của người này (null = giữ nguyên).
+ */
+async function load(code, pid, v, c = null, m = null) {
   const [row] = await sql`
     with seen as (
-      update tan_presence set last_seen = now()
-      where code = ${code} and pid = ${pid} and last_seen < now() - interval '4 seconds'
+      update tan_presence set last_seen = now(), voice = coalesce(${m}::int, voice)
+      where code = ${code} and pid = ${pid} and (last_seen < now() - interval '4 seconds' or voice <> coalesce(${m}::int, voice))
     )
     select r.version, r.playing, aw.k as away,
-      case when r.version <> ${v}::int or r.next_at <= ${Date.now()}::bigint or aw.k <> r.away then r.state end as state
+      case when r.version <> ${v}::int or r.next_at <= ${Date.now()}::bigint or aw.k <> r.away then r.state end as state,
+      r.chat_seq, case when r.chat_seq > ${c}::int then (
+        select json_agg(x order by x.seq) from (
+          select t.seq, t.pid, t.name, t.kind, t.body, t.cid, (extract(epoch from t.created_at) * 1000)::float8 as at, extract(epoch from now() - t.created_at)::int as age
+          from tan_chat t where t.code = r.code and t.seq > ${c}::int and not t.hidden and (${c}::int >= 0 or t.kind = 'chat')
+          order by t.seq desc limit 100
+        ) x
+      ) end as chat,
+      (select json_agg(json_build_object('id', p.pid, 'mic', p.voice = 2) order by p.pid) from tan_presence p
+        where p.code = r.code and p.voice > 0 and p.last_seen > now() - interval '15 seconds') as voice
     from tan_rooms r, lateral (
       select coalesce(string_agg(p.pid, ',' order by p.pid), '') as k
       from tan_presence p
@@ -69,15 +84,18 @@ async function save(code, row, r, away) {
   return rows.length > 0;
 }
 
-async function poll(code, pid, v) {
+/** Phần chat + thoại đi kèm mỗi lần hỏi. */
+const social = row => ({ v: row.version, c: row.chat_seq, chat: row.chat ?? undefined, voice: row.voice ?? [], rtc: voiceReady() });
+
+async function poll(code, pid, v, c, m) {
   for (let tries = 0; tries < 5; tries++) {
-    const row = await load(code, pid, v);
-    if (!row.state) return { v: row.version };
+    const row = await load(code, pid, v, c, m);
+    if (!row.state) return social(row);
     const r = row.state, now = Date.now();
     if (!r.members.some(m => m.id === pid)) throw new HttpError(403, 'Bạn không còn ở trong phòng này');
     const changed = tickRoom(r, now, row.away.split(','), rnd);
-    if (!changed) return { v: row.version, view: viewFor(r, pid, now) };
-    if (await save(code, row, r, row.away)) return { v: row.version + 1, view: viewFor(r, pid, now) };
+    if (!changed) return { ...social(row), view: viewFor(r, pid, now) };
+    if (await save(code, row, r, row.away)) return { ...social(row), v: row.version + 1, view: viewFor(r, pid, now) };
   }
   throw busy();
 }
@@ -96,14 +114,90 @@ async function act(code, pid, body) {
     if (!(await save(code, row, r, away.join(',')))) continue;
     if (body.type === 'leave') {
       await sql`delete from tan_presence where code = ${code} and pid = ${pid}`;
+      await voiceRemove(code, pid);
       return { left: true };
     }
     if (body.type === 'join') await sql`insert into tan_presence (code, pid) values (${code}, ${pid}) on conflict (code, pid) do update set last_seen = now()`;
-    if (body.type === 'kick') await sql`delete from tan_presence where code = ${code} and pid = ${String(body.id)}`;
+    if (body.type === 'kick') {
+      await sql`delete from tan_presence where code = ${code} and pid = ${String(body.id)}`;
+      await voiceRemove(code, String(body.id));
+    }
     return { v: row.version + 1, view: viewFor(r, pid, now) };
   }
   throw busy();
 }
+
+/** Gửi tin chat (BR-C01…C05) hoặc thả cảm xúc (BR-E01). Gửi lại cùng cid thì không ghi trùng. */
+async function say(code, pid, body, kind) {
+  const cid = String(body.cid ?? '').slice(0, 40);
+  let text = String(body.text ?? '').replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]+/g, ' ').trim();
+  if (!cid || !text) throw new HttpError(400, 'Tin trống');
+  if (kind === 'react' && !isReact(text)) throw new HttpError(400, 'Cảm xúc không hợp lệ');
+  if ([...text].length > CHAT_MAX) throw new HttpError(400, `Tin tối đa ${CHAT_MAX} ký tự`);
+  if (kind === 'chat') text = mask(text);
+  const [max, secs] = kind === 'chat' ? [5, 10] : [1, REACT_COOLDOWN / 1000 - 0.5];
+  const [r] = await sql`
+    with me as (
+      select r.code, m.value ->> 'name' as name from tan_rooms r, jsonb_array_elements(r.state -> 'members') m
+      where r.code = ${code} and m.value ->> 'id' = ${pid}
+    ), dup as (
+      select 1 from tan_chat where code = ${code} and pid = ${pid} and cid = ${cid}
+    ), ok as (
+      select * from me where not exists (select 1 from dup) and (
+        select count(*) from tan_chat t where t.code = ${code} and t.pid = ${pid} and t.kind = ${kind} and t.created_at > now() - ${secs}::float8 * interval '1 second'
+      ) < ${max}::int
+    ), u as (
+      update tan_rooms r set chat_seq = r.chat_seq + 1, updated_at = now() from ok where r.code = ok.code returning r.code, r.chat_seq, ok.name
+    ), ins as (
+      insert into tan_chat (code, seq, pid, name, kind, body, cid) select code, chat_seq, ${pid}, name, ${kind}, ${text}, ${cid} from u
+      on conflict do nothing returning seq
+    )
+    select (select count(*) from me)::int as member, (select count(*) from dup)::int as dup, (select seq from ins) as seq`;
+  if (!r.member) throw new HttpError(403, 'Bạn không còn ở trong phòng này');
+  if (!r.seq && !r.dup) throw new HttpError(429, kind === 'chat' ? 'Nhắn chậm lại chút, đợi vài giây nhé' : 'Từ từ thôi nào');
+  // Giữ 100 tin gần nhất; cảm xúc và lệnh ẩn chỉ cần sống đủ lâu để mọi máy nhận được.
+  if (r.seq && r.seq % 10 === 0) {
+    await sql`delete from tan_chat where code = ${code} and (
+      (kind <> 'chat' and created_at < now() - interval '10 minutes')
+      or seq < (select seq from tan_chat where code = ${code} and kind = 'chat' order by seq desc offset 99 limit 1))`;
+  }
+  return { ok: true };
+}
+
+/** Báo cáo tin: từ 2 người khác nhau báo thì tin tự ẩn với cả phòng. */
+async function report(code, pid, body) {
+  const seq = Number(body.seq);
+  if (!Number.isInteger(seq) || seq < 1 || seq >= 2 ** 31) throw new HttpError(400, 'Tin không hợp lệ');
+  await sql`
+    with hit as (
+      update tan_chat t set reporters = array_append(t.reporters, ${pid}), hidden = cardinality(t.reporters) >= 1
+      from tan_rooms r
+      where t.code = ${code} and t.seq = ${seq}::int and t.kind = 'chat' and not t.hidden and t.pid <> ${pid} and not ${pid} = any(t.reporters)
+        and r.code = t.code and r.state -> 'members' @> ${JSON.stringify([{ id: pid }])}::jsonb
+      returning t.code, t.seq, t.hidden
+    ), u as (
+      update tan_rooms r set chat_seq = r.chat_seq + 1 from hit where r.code = hit.code and hit.hidden returning r.code, r.chat_seq, hit.seq
+    )
+    insert into tan_chat (code, seq, pid, name, kind, body, cid) select code, chat_seq, 'system', '', 'hide', seq::text, 'hide-' || seq from u on conflict do nothing`;
+  return { ok: true };
+}
+
+/** Cấp vé vào kênh thoại. */
+async function voice(code, pid) {
+  if (!voiceReady()) throw new HttpError(409, 'Kênh thoại chưa được bật');
+  const row = await load(code, pid, -1);
+  const me = row.state.members.find(m => m.id === pid);
+  if (!me) throw new HttpError(403, 'Bạn không còn ở trong phòng này');
+  if ((row.voice ?? []).filter(x => x.id !== pid).length >= VOICE_MAX) throw new HttpError(409, `Kênh thoại đã đủ ${VOICE_MAX} người`);
+  return voiceTicket(code, pid, me.name);
+}
+
+const SOCIAL = {
+  chat: (code, pid, b) => say(code, pid, b, 'chat'),
+  react: (code, pid, b) => say(code, pid, b, 'react'),
+  report,
+  voice,
+};
 
 async function create(pid, body) {
   await sql`delete from tan_rooms where updated_at < now() - interval '1 day'`;
@@ -123,12 +217,16 @@ export default async function handler(req, res) {
   try {
     const pid = whoami(req);
     if (req.method === 'GET') {
-      const v = Number.parseInt(req.query.v, 10);
-      return res.status(200).json(await poll(codeOf(req.query.code), pid, v > 0 && v < 2 ** 31 ? v : -1));
+      const int = (x, lo, hi, other) => { const n = Number.parseInt(x, 10); return n >= lo && n <= hi ? n : other; };
+      const q = req.query;
+      return res.status(200).json(await poll(codeOf(q.code), pid, int(q.v, 1, 2 ** 31 - 1, -1), int(q.c, -1, 2 ** 31 - 1, null), int(q.m, 0, 2, 0)));
     }
     if (req.method !== 'POST') throw new HttpError(405, 'Không hỗ trợ');
     const body = req.body && typeof req.body === 'object' ? req.body : {};
-    return res.status(200).json(body.type === 'create' ? await create(pid, body) : await act(codeOf(body.code), pid, body));
+    if (typeof body.name === 'string') body.name = mask(body.name);
+    if (body.type === 'create') return res.status(200).json(await create(pid, body));
+    const run = Object.hasOwn(SOCIAL, body.type) ? SOCIAL[body.type] : act;
+    return res.status(200).json(await run(codeOf(body.code), pid, body));
   } catch (e) {
     if (!(e instanceof HttpError)) console.error(e);
     return res.status(e instanceof HttpError ? e.status : 500).json({ error: e instanceof HttpError ? e.message : 'Máy chủ gặp lỗi, thử lại nhé' });

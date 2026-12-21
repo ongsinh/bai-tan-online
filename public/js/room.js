@@ -25,7 +25,7 @@ const member = (id, name, bot = false, joined = 0) => ({ id, name, bot, joined, 
 export function createRoom({ code, id, name, opts, local = false }) {
   return {
     code, local, host: id, status: 'lobby', members: [member(id, cleanName(name))],
-    opts: cleanOpts(DEFAULT_OPTS, opts, local), round: 0, first: null, botSeq: 0, g: null,
+    opts: cleanOpts(DEFAULT_OPTS, opts, local), round: 0, banned: [], first: null, botSeq: 0, g: null,
   };
 }
 
@@ -89,6 +89,7 @@ export function roomAction(r, id, type, p, now, rnd) {
       me.away = false;
       return;
     }
+    if (r.banned?.includes(id)) fail('Bạn đã được mời ra khỏi phòng này');
     if (r.members.length >= MAX) {
       // Nhường chỗ của máy cho người thật, trừ khi máy đang chơi.
       const k = r.status === 'playing' ? -1 : r.members.findLastIndex(m => m.bot);
@@ -117,13 +118,22 @@ export function roomAction(r, id, type, p, now, rnd) {
     return;
   }
   if (r.host !== id) fail('Chỉ chủ phòng được làm việc này');
+  if (type === 'kick') {
+    const m = r.members.find(x => x.id === p.id);
+    if (!m) return;
+    if (m === me) fail('Không thể tự mời mình ra');
+    if (m.bot && r.status === 'playing') fail('Ván đang diễn ra');
+    // BR-C11: mời người ra được cả lúc đang chơi (máy đánh thay), người đó không vào lại được.
+    if (!m.bot) (r.banned ??= []).push(m.id);
+    const i = seatIdx(r, m.id);
+    if (i >= 0) r.g.seats[i].left = true;
+    r.members = r.members.filter(x => x !== m);
+    return;
+  }
   if (r.status === 'playing' && !(r.local && type === 'lobby')) fail('Ván đang diễn ra');
   if (type === 'opts') r.opts = cleanOpts(r.opts, p.opts, r.local);
   else if (type === 'addBot') addBot(r);
-  else if (type === 'kick') {
-    if (p.id === id) fail('Không thể tự mời mình ra');
-    r.members = r.members.filter(m => m.id !== p.id);
-  } else if (type === 'shuffle') r.members = shuffle(r.members, rnd);
+  else if (type === 'shuffle') r.members = shuffle(r.members, rnd);
   else if (type === 'start') start(r, now, rnd);
   else if (type === 'lobby') { r.status = 'lobby'; r.g = null; }
   else fail('Yêu cầu không hợp lệ');
