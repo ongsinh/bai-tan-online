@@ -2,8 +2,13 @@
 import { createHmac } from 'node:crypto';
 import { VOICE_MAX } from '../public/js/social-rules.js';
 
-const env = () => ({ url: process.env.LIVEKIT_URL, key: process.env.LIVEKIT_API_KEY, secret: process.env.LIVEKIT_API_SECRET });
-export const voiceReady = () => Object.values(env()).every(Boolean);
+const read = k => (process.env[k] ?? '').trim(); // khoá hay bị dán kèm khoảng trắng / xuống dòng
+const env = () => ({ url: read('LIVEKIT_URL'), key: read('LIVEKIT_API_KEY'), secret: read('LIVEKIT_API_SECRET') });
+/** Đủ khoá và đúng dạng (khoá LiveKit chỉ gồm chữ và số; hay bị chép nhầm bản đang che dấu ••••) thì mới hiện nút 🎙️. */
+export const voiceReady = () => {
+  const { url, key, secret } = env();
+  return /^wss?:\/\/\S+$/.test(url) && /^\w+$/.test(key) && /^[\w-]+$/.test(secret);
+};
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
 const roomName = code => 'tan-' + code;
 
