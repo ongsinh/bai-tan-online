@@ -1,0 +1,40 @@
+// Âm thanh tổng hợp bằng WebAudio, không cần tải file.
+let ctx, on = localStorage.getItem('tan.sound') !== '0';
+export const soundOn = () => on;
+export function toggleSound() {
+  on = !on;
+  localStorage.setItem('tan.sound', on ? '1' : '0');
+  return on;
+}
+
+function tone(freq, at, len, type = 'triangle', vol = 0.12) {
+  const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + at;
+  o.type = type;
+  o.frequency.value = freq;
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  o.connect(g).connect(ctx.destination);
+  o.start(t);
+  o.stop(t + len);
+}
+const SOUNDS = {
+  attack: () => { tone(220, 0, 0.09, 'square', 0.06); tone(150, 0.03, 0.12); },
+  defend: () => { tone(420, 0, 0.08); tone(560, 0.05, 0.1); },
+  take: () => { tone(300, 0, 0.14); tone(220, 0.1, 0.18); tone(160, 0.22, 0.24); },
+  discard: () => { tone(500, 0, 0.06, 'sine'); tone(380, 0.05, 0.08, 'sine'); },
+  deal: () => { for (let i = 0; i < 5; i++) tone(320 + i * 40, i * 0.06, 0.05, 'square', 0.04); },
+  turn: () => { tone(660, 0, 0.12, 'sine'); tone(880, 0.1, 0.18, 'sine'); },
+  win: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.12, 0.25)),
+  lose: () => [392, 330, 262].forEach((f, i) => tone(f, i * 0.18, 0.3)),
+};
+SOUNDS.add = SOUNDS.attack;
+SOUNDS.swap = SOUNDS.deal;
+
+export function sound(name) {
+  if (!on || !SOUNDS[name]) return;
+  try {
+    ctx ??= new AudioContext();
+    if (ctx.state === 'suspended') ctx.resume();
+    SOUNDS[name]();
+  } catch { /* máy không hỗ trợ âm thanh */ }
+}
