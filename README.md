@@ -23,7 +23,7 @@ npm install
 npm run migrate                  # tạo bảng, chạy lại không sao
 npm test
 npm run dev                      # http://localhost:3000, dùng chung DB với bản chạy thật
-npx vercel deploy --prod
+git push                         # đẩy lên main là Vercel tự deploy bản thật
 ```
 
 ## Các điểm [CẦN CHỐT] đang được làm như thế nào
