@@ -3,6 +3,7 @@ import { createHash, randomInt } from 'node:crypto';
 import { neon } from '@neondatabase/serverless';
 import { mask } from '../public/js/filter.js';
 import { CHAT_MAX, REACT_COOLDOWN, VOICE_MAX, isReact } from '../public/js/social-rules.js';
+import { MEMES, judge } from '../public/js/memes.js';
 import { voiceReady, voiceTicket, voiceRemove } from './_livekit.js';
 import { createRoom, roomAction, tickRoom, roomDue, viewFor, isEmpty } from '../public/js/room.js';
 
@@ -112,6 +113,10 @@ async function act(code, pid, body) {
     const away = row.away.split(',').filter(x => x && x !== pid);
     tickRoom(r, now, away, rnd);
     if (!(await save(code, row, r, away.join(',')))) continue;
+    // Người nhận đi mất lúc meme vừa bay tới: không tính lượt đó cho người ném.
+    if (body.type === 'leave' || body.type === 'kick') {
+      await sql`update tan_memes set result = 'gone' where code = ${code} and to_pid = ${body.type === 'kick' ? String(body.id) : pid} and result = 'shown' and created_at > now() - interval '1 second'`;
+    }
     if (body.type === 'leave') {
       await sql`delete from tan_presence where code = ${code} and pid = ${pid}`;
       await voiceRemove(code, pid);
@@ -144,7 +149,7 @@ async function say(code, pid, body, kind) {
       select 1 from tan_chat where code = ${code} and pid = ${pid} and cid = ${cid}
     ), ok as (
       select * from me where not exists (select 1 from dup) and (
-        select count(*) from tan_chat t where t.code = ${code} and t.pid = ${pid} and t.kind = ${kind} and t.created_at > now() - ${secs}::float8 * interval '1 second'
+        select count(*) from tan_chat t where t.code = ${code} and t.pid = ${pid} and t.kind = any(${kind === 'react' ? ['react', 'meme'] : ['chat']}::text[]) and t.created_at > now() - ${secs}::float8 * interval '1 second'
       ) < ${max}::int
     ), u as (
       update tan_rooms r set chat_seq = r.chat_seq + 1, updated_at = now() from ok where r.code = ok.code returning r.code, r.chat_seq, ok.name
@@ -161,6 +166,58 @@ async function say(code, pid, body, kind) {
       (kind <> 'chat' and created_at < now() - interval '10 minutes')
       or seq < (select seq from tan_chat where code = ${code} and kind = 'chat' order by seq desc offset 99 limit 1))`;
   }
+  return { ok: true };
+}
+
+/** Ném meme: luật ở memes.js. Ghi kèm điều kiện chat_seq chưa đổi, nên hai người ném cùng lúc vẫn tính đúng hàng đợi. */
+async function meme(code, pid, body) {
+  const cid = String(body.cid ?? '').slice(0, 40), to = String(body.to ?? '').slice(0, 40), id = String(body.meme ?? '');
+  if (!cid || !MEMES.some(m => m.id === id)) throw new HttpError(400, 'Meme không hợp lệ');
+  for (let tries = 0; tries < 6; tries++) {
+    const [r] = await sql`
+      select r.state, r.chat_seq, (extract(epoch from now()) * 1000)::float8 as now,
+        (select seq from tan_chat where code = ${code} and pid = ${pid} and cid = ${cid}) as dup,
+        (select (extract(epoch from max(created_at)) * 1000)::float8 from tan_chat where code = ${code} and pid = ${pid} and kind = 'react') as react,
+        (select json_object_agg(p.pid, json_build_object('off', p.meme_off, 'mute', p.meme_mute)) from tan_presence p where p.code = ${code}) as prefs,
+        (select json_agg(json_build_object('from', t.from_pid, 'to', t.to_pid, 'at', (extract(epoch from t.created_at) * 1000)::float8, 'start', t.start_ms))
+          from tan_memes t where t.code = ${code} and t.result = 'shown' and t.created_at > now() - interval '60 seconds') as hist
+      from tan_rooms r where r.code = ${code}`;
+    if (!r) throw new HttpError(404, 'Phòng không tồn tại hoặc đã đóng');
+    const { members, opts, g, round } = r.state, at = g ? round : null;
+    const out = seq => ({ meme: { seq, pid, name: members.find(m => m.id === pid)?.name, body: JSON.stringify({ to, id }), age: 0 } });
+    if (r.dup) return out(r.dup);
+    const j = judge({ rule: opts.meme, members, seats: g?.seats, from: pid, to, id, hist: r.hist ?? [], prefs: r.prefs ?? {}, lastReact: r.react ?? 0, now: r.now });
+    if (j.error) {
+      if (['queue', 'muted', 'locked', 'minute', 'pair'].includes(j.reason)) await sql`insert into tan_memes (code, round, from_pid, to_pid, meme, result) values (${code}, ${at}::int, ${pid}, ${to}, ${id}, ${j.reason})`;
+      throw new HttpError(j.status, j.error);
+    }
+    const [w] = await sql`
+      with u as (
+        update tan_rooms set chat_seq = chat_seq + 1, updated_at = now() where code = ${code} and chat_seq = ${r.chat_seq}::int returning code, chat_seq
+      ), ins as (
+        insert into tan_chat (code, seq, pid, name, kind, body, cid) select code, chat_seq, ${pid}, ${out(0).meme.name}, 'meme', ${out(0).meme.body}, ${cid} from u returning seq
+      )
+      insert into tan_memes (code, round, seq, from_pid, to_pid, meme, result, start_ms) select ${code}, ${at}::int, seq, ${pid}, ${to}, ${id}, 'shown', ${j.start}::float8 from ins returning seq`;
+    if (w) return out(w.seq);
+  }
+  throw busy();
+}
+
+/** Tuỳ chọn nhận meme của người này. Server phải biết để chặn ngay từ phía người ném. */
+async function memePrefs(code, pid, body) {
+  const mute = (Array.isArray(body.mute) ? body.mute : []).filter(x => /^p[0-9a-f]{16}$/.test(x)).slice(-100);
+  await sql`update tan_presence set meme_off = ${body.off === true}::boolean, meme_mute = ${mute}::text[] where code = ${code} and pid = ${pid}`;
+  return { ok: true };
+}
+
+/** 🚩 meme: lưu vào nhật ký để xử lý sau, mỗi người tính một lần. */
+async function reportMeme(code, pid, body) {
+  const seq = Number(body.seq);
+  if (!Number.isInteger(seq) || seq < 1 || seq >= 2 ** 31) throw new HttpError(400, 'Meme không hợp lệ');
+  await sql`
+    update tan_memes t set reporters = array_append(t.reporters, ${pid}) from tan_rooms r
+    where t.code = ${code} and t.seq = ${seq}::int and t.from_pid <> ${pid} and not ${pid} = any(t.reporters)
+      and r.code = t.code and r.state -> 'members' @> ${JSON.stringify([{ id: pid }])}::jsonb`;
   return { ok: true };
 }
 
@@ -197,10 +254,14 @@ const SOCIAL = {
   react: (code, pid, b) => say(code, pid, b, 'react'),
   report,
   voice,
+  meme,
+  memePrefs,
+  reportMeme,
 };
 
 async function create(pid, body) {
   await sql`delete from tan_rooms where updated_at < now() - interval '1 day'`;
+  await sql`delete from tan_memes where created_at < now() - interval '30 days'`;
   for (let tries = 0; tries < 5; tries++) {
     const code = newCode();
     const r = createRoom({ code, id: pid, name: body.name, opts: body.opts });

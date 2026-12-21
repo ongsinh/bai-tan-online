@@ -34,11 +34,36 @@ const SOUNDS = {
 SOUNDS.add = SOUNDS.attack;
 SOUNDS.swap = SOUNDS.deal;
 
+function audio() {
+  ctx ??= new AudioContext();
+  if (ctx.state === 'suspended') ctx.resume();
+  return ctx;
+}
+/** Trình duyệt chặn tiếng tới khi người dùng chạm vào trang lần đầu. */
+export const blocked = () => ctx?.state !== 'running';
+export const unlock = () => { try { return audio().resume(); } catch { return Promise.resolve(); } };
+for (const ev of ['pointerdown', 'click']) addEventListener(ev, () => { if (blocked()) unlock(); });
+
+/** Tải sẵn một tệp nhạc. */
+export async function loadClip(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(url);
+  return audio().decodeAudioData(await res.arrayBuffer());
+}
+/** Phát đoạn nhạc, trả về hàm dừng. */
+export function playClip(buf, vol, from = 0) {
+  const c = audio(), s = c.createBufferSource(), g = c.createGain();
+  s.buffer = buf;
+  g.gain.value = vol;
+  s.connect(g).connect(c.destination);
+  s.start(0, from);
+  return () => { try { s.stop(); } catch { /* đã dừng */ } };
+}
+
 export function sound(name) {
   if (!on || !volume || !SOUNDS[name]) return;
   try {
-    ctx ??= new AudioContext();
-    if (ctx.state === 'suspended') ctx.resume();
+    audio();
     SOUNDS[name]();
   } catch { /* máy không hỗ trợ âm thanh */ }
 }

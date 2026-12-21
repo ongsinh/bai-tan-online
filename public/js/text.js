@@ -22,6 +22,9 @@ export const GUIDE = `<div class="guide"><h2>📖 Cách chơi</h2>
 <li>Nhớ những lá đã bị bỏ để đoán bài đối thủ.</li></ul></div>`;
 
 export const NEWS = `<div class="guide"><h2>📝 Có gì mới</h2>
+<h3>Bản 1.2 · 22/12/2026</h3>
+<ul><li>🎵 Ném meme kèm nhạc: bấm vào một người chơi, chạm meme để ném, nhấn giữ để nghe thử. Chơi với máy cũng ném được.</li>
+<li>Không thích thì chọn Chỉ hình, Tắt hẳn hoặc tắt từng người. Chủ phòng tắt được cho cả bàn, kể cả giữa ván.</li></ul>
 <h3>Bản 1.1 · 22/12/2026</h3>
 <ul><li>💬 Chat phòng: nhắn cả bàn ở phòng chờ lẫn trong ván, người vào sau vẫn đọc được tin cũ. Từ tục tự che, có nút 🚩 báo cáo.</li>
 <li>😂 Thả emoji và câu chọc lên bàn.</li>

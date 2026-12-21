@@ -52,3 +52,24 @@ create table if not exists tan_chat (
 
 -- Kênh thoại: 0 = ngoài kênh, 1 = chỉ nghe, 2 = bật mic.
 alter table tan_presence add column if not exists voice smallint not null default 0;
+
+-- Ném meme. Tuỳ chọn của người nhận: tắt hẳn, và danh sách người đã bị tắt meme.
+alter table tan_presence add column if not exists meme_off boolean not null default false;
+alter table tan_presence add column if not exists meme_mute text[] not null default '{}';
+
+-- Nhật ký ném meme (giữ 30 ngày): để tính giới hạn, thống kê, xử lý báo cáo. Không gắn khoá ngoại vì phòng bị xoá sau 1 ngày.
+create table if not exists tan_memes (
+  id         bigint generated always as identity primary key,
+  code       text        not null,
+  round      integer,                               -- null = ném ở phòng chờ
+  seq        integer,                               -- seq trong tan_chat, null nếu bị chặn
+  from_pid   text        not null,
+  to_pid     text        not null,
+  meme       text        not null,
+  result     text        not null,                  -- shown | gone (người nhận rời ngay) | queue, muted, minute… (lý do bị chặn)
+  start_ms   float8,                                -- lúc bắt đầu hiện, tính cả hàng đợi
+  reporters  text[]      not null default '{}',
+  created_at timestamptz not null default now()
+);
+create index if not exists tan_memes_room on tan_memes (code, created_at);
+create index if not exists tan_memes_created on tan_memes (created_at);

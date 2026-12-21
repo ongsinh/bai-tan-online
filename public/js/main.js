@@ -3,6 +3,7 @@ import { cardBack, card, suitIcon, cardName } from './cards.js';
 import { OnlineTable, LocalTable } from './net.js';
 import { sound, soundOn, toggleSound, setVolume } from './sound.js';
 import * as social from './social.js';
+import * as meme from './meme.js';
 import { GUIDE, NEWS } from './text.js';
 
 const $ = id => document.getElementById(id);
@@ -46,10 +47,12 @@ const avatar = (name, i) => `<span class="av" style="background:${COLORS[i % 6]}
 function sit(t) {
   table = t;
   if (t instanceof OnlineTable) social.attach(t);
+  meme.attach(t);
 }
 function goHome(msg) {
   table?.stop();
   social.detach();
+  meme.detach();
   table = view = null;
   sel.clear();
   modalKind = null;
@@ -120,6 +123,7 @@ const OPTS = [
   ['firstWin', '🏁 Dừng khi có người hết bài đầu tiên', [[false, 'Không'], [true, 'Có']], o => (o.team ? 'Không áp dụng cho Chéo cánh.' : o.firstWin ? 'Người hết bài đầu tiên thắng, ván dừng luôn.' : 'Chơi tới khi biết ai thua.')],
   ['swap2', '🔁 Đổi lá 2 chủ', [[false, 'Không'], [true, 'Có']], () => 'Trước lượt đầu, người cầm 2 chủ được đổi lấy lá chủ dưới nọc; người kế tiếp sẽ tấn trước.'],
   ['time', '⏱️ Thời gian mỗi hành động', [[15, '15 giây'], [30, '30 giây'], [60, '60 giây']], () => 'Hết giờ: người tấn tự ra lá nhỏ nhất, người đỡ tự Bốc hết.'],
+  ['meme', '🎵 Ném meme nhạc', [['on', 'Bật'], ['image', 'Chỉ hình'], ['off', 'Tắt']], () => 'Bấm vào một người chơi để ném meme. Đổi được cả giữa ván trong ⚙️ Cài đặt.'],
 ];
 
 function renderLobby() {
@@ -128,12 +132,13 @@ function renderLobby() {
   $('code-box').style.display = v.local ? 'none' : '';
   $('room-code').textContent = v.code;
   $('pcount').textContent = `${n}/6 người`;
-  $('plist').innerHTML = v.members.map((m, i) => `<li class="${m.away ? 'off' : ''}">${avatar(m.name, i)}
+  $('plist').innerHTML = v.members.map((m, i) => `<li class="${m.away ? 'off' : ''}" data-pid="${esc(m.id)}">${avatar(m.name, i)}
     <span class="nm">${esc(m.name)} <small>${[m.id === v.me && 'bạn', m.id === v.host && !v.local && 'chủ phòng', m.bot && 'máy', m.away && 'mất kết nối', m.played && `thắng ${m.wins} · thua ${m.losses}`].filter(Boolean).map(x => '· ' + x).join(' ')}</small></span>
     ${o.team ? `<span class="team t${i % 2}">Đội ${i % 2 + 1}</span>` : ''}
+    ${m.id !== v.me ? `<button class="toss" data-toss="${esc(m.id)}" data-name="${esc(m.name)}" title="Ném meme" aria-label="Ném meme cho ${esc(m.name)}">🎵</button>` : ''}
     ${host && m.id !== v.me ? `<button class="x" data-kick="${m.id}" aria-label="Mời ${esc(m.name)} ra">✕</button>` : ''}</li>`).join('');
   $('add-box').innerHTML = host ? `${n < 6 ? '<button class="btn" data-act="addBot">+ Thêm máy</button>' : ''}${n > 1 ? '<button class="btn" data-act="shuffle">🔀 Đổi chỗ</button>' : ''}` : '';
-  $('opts').innerHTML = OPTS.map(([k, label, choices, hint]) => `<div class="opt"><b>${label}</b><div class="seg">${(k === 'time' && v.local ? [[0, 'Không giới hạn'], ...choices] : choices)
+  $('opts').innerHTML = OPTS.filter(([k]) => k !== 'meme' || !v.local).map(([k, label, choices, hint]) => `<div class="opt"><b>${label}</b><div class="seg">${(k === 'time' && v.local ? [[0, 'Không giới hạn'], ...choices] : choices)
     .map(([val, t], i) => `<button data-opt="${k}" data-val='${JSON.stringify(val)}' aria-pressed="${o[k] === val}" ${host ? '' : 'disabled'}>${t}</button>`).join('')}</div><small>${hint(o)}</small></div>`).join('');
   const why = n < 2 ? 'Cần ít nhất 2 người. Gửi link cho bạn bè hoặc thêm máy.' : o.team && n !== 4 ? `Chéo cánh cần đúng 4 người (đang có ${n}).` : '';
   $('wait-msg').textContent = host ? why : 'Đang chờ chủ phòng bắt đầu…';
@@ -231,9 +236,9 @@ function renderGame() {
   $('seats').classList.toggle('many', g.seats.length > 4);
   $('seats').innerHTML = g.seats.map((s, i) => {
     const lost = g.result?.type === 'loser' && g.result.loser === i;
-    const cls = [i === g.mine && 'me', s.out ? 'out' : lost ? 'lose' : i === g.att ? 'att' : i === g.def && 'def'].filter(Boolean).join(' ');
+    const cls = [i === g.mine ? 'me' : 'tap', s.out ? 'out' : lost ? 'lose' : i === g.att ? 'att' : i === g.def && 'def'].filter(Boolean).join(' ');
     const badge = s.out ? `✓ Hạng ${s.out}` : lost ? 'Thua' : i === g.att ? '⚔️ Tấn' : i === g.def ? (g.take || g.phase === 'taking' ? '😵 Ôm' : '🛡️ Đỡ') : s.passed && g.phase !== 'sweep' && g.phase !== 'attack' ? 'Xong' : '';
-    return `<div class="seat ${cls}" data-pid="${esc(s.id)}">${badge ? `<span class="role">${badge}</span>` : ''}${team ? `<span class="dot t${i % 2}" title="Đội ${i % 2 + 1}"></span>` : ''}${avatar(s.name, i)}
+    return `<div class="seat ${cls}" data-pid="${esc(s.id)}" ${i === g.mine ? '' : `data-name="${esc(s.name)}" role="button" tabindex="0" aria-label="${esc(s.name)}, mở thẻ người chơi"`}>${badge ? `<span class="role">${badge}</span>` : ''}${team ? `<span class="dot t${i % 2}" title="Đội ${i % 2 + 1}"></span>` : ''}${avatar(s.name, i)}
       <b>${esc(s.name)}${you(s, i, g)}</b><small>${s.out ? 'Hết bài' : `🂠 ${s.n} lá`}${s.sub ? ' · máy thay' : ''}</small></div>`;
   }).join('');
 
@@ -370,7 +375,12 @@ function openSettings() {
   const s = social.settings;
   const range = (k, label, hint = '') => `<label class="set"><b>${label}</b><input type="range" min="0" max="100" step="5" value="${s[k]}" data-set="${k}"><output>${s[k]}</output>${hint}</label>`;
   const flip = (k, label, yes, no) => `<div class="set"><b>${label}</b><div class="seg">${[[true, yes], [false, no]].map(([v, t]) => `<button data-flip="${k}" data-val="${v}" aria-pressed="${s[k] === v}">${t}</button>`).join('')}</div></div>`;
+  const pick3 = (attr, label, cur, list) => `<div class="set"><b>${label}</b><div class="seg">${list.map(([v, t]) => `<button ${attr} data-val="${v}" aria-pressed="${cur === v}">${t}</button>`).join('')}</div></div>`;
+  const off = Object.entries(meme.muted);
   openModal('info', `<h2>⚙️ Cài đặt</h2>${flip('chatBtn', '💬 Nút chat phòng trong ván', 'Hiện', 'Ẩn')}${flip('ping', '📨 Âm báo khi có tin mới', 'Bật', 'Tắt')}${range('sfx', '🔔 Âm lượng hiệu ứng')}${range('voice', '🎙️ Âm lượng kênh thoại', '<small>Trên iPhone hãy dùng phím âm lượng của máy; kéo về 0 vẫn tắt tiếng được.</small>')}
+    ${pick3('data-pick="meme"', '🎵 Nhận meme nhạc', s.meme, [['on', 'Bật'], ['image', 'Chỉ hình'], ['off', 'Tắt hẳn']])}${range('memeVol', '🎶 Âm lượng meme')}
+    ${off.length ? `<div class="set"><b>🔕 Đã tắt meme của</b><div class="muted">${off.map(([id, n]) => `<button class="vb" data-unmute="${esc(id)}">${esc(n)} ✕</button>`).join('')}</div></div>` : ''}
+    ${view && !view.local && view.host === view.me ? pick3('data-rule', '👑 Luật bàn: cho phép ném meme', view.opts.meme, [['on', 'Bật'], ['image', 'Chỉ hình'], ['off', 'Tắt']]) : ''}
     <p class="note">Cài đặt được nhớ trên máy này.</p><div class="btns"><button class="btn pri" data-m="close">Xong</button></div>`);
 }
 $('modal-box').addEventListener('input', e => {
@@ -382,22 +392,28 @@ $('modal-box').addEventListener('input', e => {
 });
 $('modal-box').addEventListener('change', e => { if (e.target.dataset.set === 'sfx') sound('defend'); });
 $('modal-box').addEventListener('click', e => {
-  const b = e.target.closest('[data-flip]');
+  const b = e.target.closest('[data-flip],[data-pick],[data-rule],[data-unmute]');
   if (!b) return;
-  social.setSetting(b.dataset.flip, b.dataset.val === 'true');
+  if (b.dataset.unmute) { meme.setMuted(b.dataset.unmute, null); (b.parentElement.children.length > 1 ? b : b.closest('.set')).remove(); return; }
+  if (b.dataset.flip) social.setSetting(b.dataset.flip, b.dataset.val === 'true');
+  else if (b.dataset.pick) { social.setSetting(b.dataset.pick, b.dataset.val); meme.sync(); }
+  else { const opts = { meme: b.dataset.val }; store.set('opts', { ...view.opts, ...opts }); act('opts', { opts }); }
   for (const x of b.parentElement.children) x.setAttribute('aria-pressed', x === b);
 });
 for (const b of document.querySelectorAll('[data-open]')) b.onclick = () => (b.dataset.open === 'settings' ? openSettings() : openInfo(b));
 function openInfo(b) {
   openModal('info', (b.dataset.open === 'guide' ? GUIDE : NEWS) + '<div class="btns"><button class="btn pri" data-m="close">Đã hiểu</button></div>');
 }
-social.init(toast);
+social.init(toast, meme.receive);
+meme.init(toast);
 setVolume(social.settings.sfx / 100);
 
 function render() {
   if (!view) return;
   if (view.status === 'lobby') { screen('lobby'); renderLobby(); } else { screen('game'); renderGame(); }
-  if (!view.local) social.update(view, view.status === 'playing' && ['attack', 'defend'].includes(myRole(view.g)));
+  const myTurn = view.status === 'playing' && ['attack', 'defend'].includes(myRole(view.g));
+  if (!view.local) social.update(view, myTurn);
+  meme.update(view, myTurn);
 }
 setInterval(() => {
   const show = view?.status === 'playing' && deadline !== null && view.g.phase !== 'sweep';

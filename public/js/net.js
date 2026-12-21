@@ -1,4 +1,5 @@
 // Hai "bàn chơi" cùng giao diện {act, stop}: OnlineTable hỏi server, LocalTable chạy luật ngay trong trình duyệt.
+import { judge } from './memes.js';
 import { createRoom, roomAction, tickRoom, roomDue, viewFor } from './room.js';
 
 const KEY = 'tan.token';
@@ -125,6 +126,16 @@ export class LocalTable {
     this.onView(structuredClone(viewFor(this.room, 'me', now)));
     const due = roomDue(this.room);
     if (due !== null && !this.dead) this.timer = setTimeout(() => this.step(), Math.max(0, due - Date.now()));
+  }
+
+  /** Chơi với máy: chỉ có ném meme, cùng luật với server. */
+  async call(type, p = {}) {
+    if (type !== 'meme') return {};
+    const now = Date.now(), { members, g } = this.room;
+    const j = judge({ members, seats: g?.seats, from: 'me', to: p.to, id: p.meme, hist: this.memes ??= [], now });
+    if (j.error) throw new Error(j.error);
+    this.memes.push({ from: 'me', to: p.to, at: now, start: j.start });
+    return { meme: { seq: this.memes.length, pid: 'me', name: members[0].name, body: JSON.stringify({ to: p.to, id: p.meme }), age: 0 } };
   }
 
   async act(type, p = {}) {

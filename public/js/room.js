@@ -2,9 +2,9 @@
 import { newGame, play, tickGame, nextDue, shuffle } from './engine.js';
 
 export const MAX = 6;
-export const DEFAULT_OPTS = { deal: 8, first: 'A', swap2: false, addAfterTake: false, team: false, firstWin: false, time: 30 };
+export const DEFAULT_OPTS = { deal: 8, first: 'A', swap2: false, addAfterTake: false, team: false, firstWin: false, time: 30, meme: 'on' };
 const YES_NO = [true, false];
-const CHOICES = { deal: [6, 8], first: ['A', 'B', 'C'], swap2: YES_NO, addAfterTake: YES_NO, team: YES_NO, firstWin: YES_NO, time: [15, 30, 60] };
+const CHOICES = { deal: [6, 8], first: ['A', 'B', 'C'], swap2: YES_NO, addAfterTake: YES_NO, team: YES_NO, firstWin: YES_NO, time: [15, 30, 60], meme: ['on', 'image', 'off'] };
 const BOT_NAMES = ['Bánh Mì', 'Cà Phê', 'Phở', 'Xôi', 'Nem', 'Chè', 'Bún'];
 
 const fail = msg => { throw new Error(msg); };
@@ -130,6 +130,8 @@ export function roomAction(r, id, type, p, now, rnd) {
     r.members = r.members.filter(x => x !== m);
     return;
   }
+  // Riêng "Cho phép ném meme" đổi được cả giữa ván, vì không ảnh hưởng luật bài.
+  if (type === 'opts' && r.status === 'playing' && p.opts?.meme) { r.opts = cleanOpts(r.opts, { meme: p.opts.meme }, r.local); return; }
   if (r.status === 'playing' && !(r.local && type === 'lobby')) fail('Ván đang diễn ra');
   if (type === 'opts') r.opts = cleanOpts(r.opts, p.opts, r.local);
   else if (type === 'addBot') addBot(r);
@@ -161,7 +163,7 @@ export const isEmpty = r => r.members.every(m => m.bot);
 export function viewFor(r, id, now) {
   const due = roomDue(r), g = r.g;
   const v = {
-    code: r.code, local: r.local, host: r.host, me: id, status: r.status, round: r.round, opts: r.opts, members: r.members,
+    code: r.code, local: r.local, host: r.host, me: id, status: r.status, round: r.round, opts: { ...DEFAULT_OPTS, ...r.opts }, members: r.members,
     due: due === null ? null : Math.max(0, due - now), g: null,
   };
   if (!g) return v;

@@ -14,8 +14,10 @@ Web chơi bài Tấn 2–6 người: tạo phòng online bằng mã/link, hoặc
 | `public/js/social.js`, `css/social.css` | Giao diện chat phòng, thả cảm xúc, kênh thoại |
 | `public/js/voice.js`, `public/vendor/` | Cuộc gọi thoại qua LiveKit (thư viện chỉ tải khi bấm vào kênh) |
 | `public/js/filter.js`, `social-rules.js` | Bộ lọc từ tục; giới hạn tin, danh sách emoji và câu chọc |
+| `public/js/memes.js` | Danh sách meme (ghép hình với nhạc) và luật ném, dùng chung server + trình duyệt |
+| `public/js/meme.js`, `css/meme.css`, `public/meme/` | Giao diện ném meme; hình và nhạc đã nén |
 | `api/_livekit.js` | Ký vé vào kênh thoại, đưa người ra khỏi kênh |
-| `db/schema.sql` | Bảng `tan_rooms`, `tan_presence`, `tan_chat`, `tan_games` (Neon Postgres) |
+| `db/schema.sql` | Bảng `tan_rooms`, `tan_presence`, `tan_chat`, `tan_memes`, `tan_games` (Neon Postgres) |
 
 Online do server quyết định mọi nước đi. Người chơi được nhận diện bằng token ngẫu nhiên trong `localStorage`, không cần tài khoản.
 
@@ -33,6 +35,14 @@ git push                         # đẩy lên main là Vercel tự deploy bản
 ## Bật kênh thoại
 
 Vercel không giữ được kết nối âm thanh nên tiếng đi qua [LiveKit Cloud](https://cloud.livekit.io). Đặt 3 biến môi trường rồi deploy lại: `LIVEKIT_URL` (dạng `wss://…`), `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`. Thiếu một biến thì nút 🎙️ tự ẩn, các phần khác vẫn chạy.
+
+## Thêm hoặc đổi meme
+
+1. Hình: nền trong suốt, lưu `public/meme/<mã>.webp` (256 px) và `<mã>-s.webp` (96 px).
+2. Nhạc: dài 5 giây, lưu `public/meme/nhac-<số>.mp3` (tối đa 80 KB). Số 1–6 theo thứ tự tên file gốc trong `../nhac mp3`; số 4 chưa dùng.
+3. Thêm hoặc sửa một dòng trong `MEMES` ở `public/js/memes.js`. `npm test` kiểm tra đủ file và dung lượng.
+
+**Chưa có thông tin nguồn và giấy phép** của hình (có mặt người thật) và nhạc đang dùng. Tài liệu nghiệp vụ mục 8.3 và BR-M13 yêu cầu có đủ trước khi ra mắt.
 
 ## Các điểm [CẦN CHỐT] đang được làm như thế nào
 
@@ -62,5 +72,14 @@ Vercel không giữ được kết nối âm thanh nên tiếng đi qua [LiveKit
 | Quyền trong kênh thoại | Chủ phòng không tắt mic người khác; ai cũng thấy ai đang nói, ai chỉ nghe |
 | Từ chối micro / trình duyệt nhúng | Vẫn vào kênh ở chế độ chỉ nghe, có câu hướng dẫn |
 | Ghi âm | Không |
+| Giới hạn ném meme | Chờ 5 giây; 6 lần/phút; 3 lần/phút tới cùng người; hàng đợi 2; tính chung bộ đếm với 😂 |
+| Hai âm meme chồng nhau | Chờ tối đa 3 giây rồi bỏ tiếng, vẫn hiện hình |
+| Đang tới lượt | Meme thu nhỏ, không bấm được |
+| Bị nhiều người tắt meme | Từ 2 người hoặc nửa bàn thì khoá quyền ném trong phòng đó |
+| Người xem, máy | Không ném được; máy nhận được. Người xem vẫn thấy và nghe |
+| Luật bàn ném meme | Chủ phòng đổi được giữa ván trong ⚙️ Cài đặt |
+| Tắt meme theo người | Nhớ trên máy, giữ qua các phòng |
+| Lịch sử ném meme | `tan_memes`, 30 ngày; báo cáo 🚩 nằm ở cột `reporters` |
+| Meme gợi ý, yêu thích, mở khoá, máy ném lại | Chưa làm (giai đoạn 2) |
 | Đổi game, kết bạn, tài khoản ✓, giao diện tiếng Anh, nhạc nền | Không làm, web này chưa có các phần đó |
 | Luật "chuyển", "ghép ba lá tổng 10 hoặc 20" | Không làm |

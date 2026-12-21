@@ -14,7 +14,7 @@ const SNOOZE = 10 * 60 * 1000;
 function readSettings() {
   try { return JSON.parse(localStorage.getItem('tan.set')) ?? {}; } catch { return {}; }
 }
-export const settings = { chatBtn: true, sfx: 80, voice: 100, ping: false, ...readSettings() };
+export const settings = { chatBtn: true, sfx: 80, voice: 100, ping: false, meme: 'on', memeVol: 70, ...readSettings() };
 export function setSetting(k, v) {
   settings[k] = v;
   localStorage.setItem('tan.set', JSON.stringify(settings));
@@ -22,7 +22,9 @@ export function setSetting(k, v) {
   layout();
 }
 
-let toast = () => {};
+let toast = () => {}, onMeme = () => {};
+/** Đang ở trong kênh thoại (meme phát nhỏ hơn). */
+export const inCall = () => (voice?.level ?? 0) > 0;
 let table, view, voice, rtc, msgs, pending, reported, unread, firstLoad, sending, inVoice, voiceKey, snoozeUntil, pop, wasMyTurn, lastLevel;
 let open = null; // 'chat' | 'voice' | 'react' | null
 function reset() {
@@ -37,7 +39,7 @@ function reset() {
 reset();
 
 // ───────── nối với bàn chơi ─────────
-export function init(showToast) { toast = showToast; }
+export function init(showToast, memeCame) { toast = showToast; onMeme = memeCame; }
 export function attach(t) {
   detach();
   table = t;
@@ -70,6 +72,7 @@ function receive(d) {
     let news = [];
     for (const m of d.chat) {
       if (m.kind === 'hide') msgs = msgs.filter(x => x.seq !== +m.body);
+      else if (m.kind === 'meme') onMeme(m);
       else if (m.kind === 'react') { if (m.pid !== view.me && m.age < 8) floatReact(m.pid, m.name, m.body); }
       else {
         msgs.push(m);

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import handler from '../api/room.js';
 
 const root = fileURLToPath(new URL('../public', import.meta.url));
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.mp3': 'audio/mpeg' };
 const port = process.env.PORT || 3000;
 
 createServer(async (req, res) => {

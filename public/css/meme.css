@@ -1,0 +1,48 @@
+/* Ném meme kèm nhạc: thẻ người chơi + meme trên bàn. Dùng token trong app.css, nút .vb trong social.css. */
+.seat.tap{cursor:pointer}
+.seat.tap:hover{border-color:#b9a8ff}
+.seat.tap::before{content:"🎵";position:absolute;left:5px;top:5px;font-size:11px;line-height:1;opacity:.75}
+.plist .toss{width:44px;height:44px;border-radius:50%;border:0;background:#efeaff;font-size:17px;cursor:pointer;flex:none}
+
+.pcard{position:fixed;z-index:85;width:min(430px,calc(100vw - 16px));background:#fff7ef;border-radius:20px;box-shadow:0 18px 40px -12px #2a2340aa,0 2px 8px #2a234022;overflow:hidden;animation:pop .16s}
+.pcard header{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 14px;background:linear-gradient(90deg,#6a3df0,#b5429b);color:#fff;font:800 15px/1.2 var(--head)}
+.pcard header b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pcard header span{flex:1;font-weight:700;white-space:nowrap}
+.pcard header button{width:36px;height:36px;border:0;border-radius:50%;background:#ffffff33;font-size:15px;cursor:pointer;flex:none}
+#pcool{font:800 13px/26px var(--body);width:26px;height:26px;border-radius:50%;text-align:center;position:relative;background:conic-gradient(var(--acc2) calc(var(--p,0)*1turn),#ffffff33 0);text-shadow:0 1px 2px #0008}
+#pcool:empty{display:none}
+.mgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;padding:8px 8px 0}
+.mgrid button{aspect-ratio:1;min-width:0;border:2px solid transparent;border-radius:14px;background:#fff;padding:2px;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;transition:transform .12s}
+.mgrid button:hover{border-color:#b9a8ff}
+.mgrid button:active{transform:scale(.94)}
+.mgrid button.hearing{border-color:#6a3df0;background:#efeaff}
+.mgrid img{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
+.pcard.cooling .mgrid img{opacity:.45}
+.pcard p{margin:0;padding:5px 14px 8px;font:700 12.5px/1.35 var(--body);color:var(--muted);text-align:center}
+.cbtns{display:flex;flex-wrap:wrap;gap:6px;padding:0 8px 8px}
+.cbtns .vb{flex:1 1 auto;font-size:13px;padding:4px 10px}
+
+.meme{position:fixed;z-index:60;width:120px;display:flex;flex-direction:column;align-items:center;pointer-events:none}
+.meme .pic{width:120px;height:120px;border:0;background:none;padding:0;filter:drop-shadow(0 6px 10px #0006)}
+.meme button.pic{pointer-events:auto;cursor:pointer}
+.meme img{width:100%;height:100%;display:block;object-fit:contain;font:800 14px/1.2 var(--body);color:#fff;text-align:center;animation:bob 1s ease-in-out infinite}
+@keyframes bob{0%,100%{rotate:-3deg}50%{rotate:3deg;scale:1.04}}
+.who2{display:flex;justify-content:center;gap:4px;max-width:150px;margin-top:-4px;background:var(--ink);color:#fff;border-radius:999px;padding:1px 9px;font:800 11.5px/1.6 var(--body);white-space:nowrap}
+.who2 i{font-style:normal;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.who2 b{color:var(--acc2)}.who2 b:empty{display:none}
+.hear{display:none;pointer-events:auto;border:0;border-radius:999px;background:#fff;box-shadow:0 4px 12px #0005;font:800 12.5px var(--body);min-height:34px;padding:0 12px;cursor:pointer;white-space:nowrap;margin-top:-14px;position:relative}
+.meme.quiet .hear{display:block}
+/* đang tới lượt mình: thu nhỏ, không bấm được, để tập trung đánh bài */
+.meme.mini,.meme.mini .pic{width:72px}
+.meme.mini .pic{height:72px;pointer-events:none}
+.meme.mini .who2{display:none}
+.set .muted{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
+@media (max-width:999px){
+  .meme.mini,.meme.mini .pic{width:56px}.meme.mini .pic{height:56px}
+  .meme,.meme .pic{width:80px}.meme .pic{height:80px}
+  .who2{max-width:120px;font-size:10.5px;padding-inline:7px}
+}
+@media (orientation:landscape) and (max-height:520px){
+  .meme,.meme .pic{width:64px}.meme .pic{height:64px}
+  .pcard{width:min(520px,calc(100vw - 16px))}.mgrid button{aspect-ratio:auto;height:54px}.pcard p{padding-block:3px 5px}
+}
