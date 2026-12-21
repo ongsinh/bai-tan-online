@@ -25,6 +25,7 @@ export const NEWS = `<div class="guide"><h2>📝 Có gì mới</h2>
 <h3>Bản 1.1 · 22/12/2026</h3>
 <ul><li>💬 Chat phòng: nhắn cả bàn ở phòng chờ lẫn trong ván, người vào sau vẫn đọc được tin cũ. Từ tục tự che, có nút 🚩 báo cáo.</li>
 <li>😂 Thả emoji và câu chọc lên bàn.</li>
+<li>🎙️ Kênh thoại: nói chuyện bằng giọng, có chế độ chỉ nghe và tắt tiếng từng người.</li>
 <li>⚙️ Cài đặt: ẩn nút chat trong ván, chỉnh âm lượng. Chủ phòng mời người ra được cả lúc đang chơi.</li></ul>
 <h3>Bản 1.0 · 21/12/2026</h3>
 <ul><li>Chơi online 2–6 người bằng mã phòng hoặc link.</li>
