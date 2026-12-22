@@ -39,7 +39,7 @@ Vercel không giữ được kết nối âm thanh nên tiếng đi qua [LiveKit
 ## Thêm hoặc đổi meme
 
 1. Hình: nền trong suốt, lưu `public/meme/<mã>.webp` (256 px) và `<mã>-s.webp` (96 px).
-2. Nhạc: dài 5 giây, lưu `public/meme/nhac-<số>.mp3` (tối đa 80 KB). Số 1–6 theo thứ tự tên file gốc trong `../nhac mp3`; số 4 chưa dùng.
+2. Nhạc: dài 2–5 giây, lưu `public/meme/nhac-<số>.mp3` (tối đa 80 KB). Số 1–6 theo thứ tự các file tên số trong `../nhac mp3` (số 4 chưa dùng); 7–10 là `bo_may_nhin`, `danh_chet_cha`, `ghe_chu`, `sao_may_ngu_the`.
 3. Thêm hoặc sửa một dòng trong `MEMES` ở `public/js/memes.js`. `npm test` kiểm tra đủ file và dung lượng.
 
 **Chưa có thông tin nguồn và giấy phép** của hình (có mặt người thật) và nhạc đang dùng. Tài liệu nghiệp vụ mục 8.3 và BR-M13 yêu cầu có đủ trước khi ra mắt.

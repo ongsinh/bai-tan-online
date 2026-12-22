@@ -1,13 +1,17 @@
 // Danh sách meme + luật ném, dùng chung server và trình duyệt. Hàm thuần.
-// Đổi nhạc cho một meme: sửa `sound` thành số khác (1–6 = public/meme/nhac-N.mp3, theo thứ tự tên file gốc trong "nhac mp3").
+// Đổi nhạc cho một meme: sửa `sound` thành số khác (public/meme/nhac-N.mp3; 1–6 theo thứ tự tên file số trong "nhac mp3", 7–10 là các file có tên).
 export const MEMES = [
   { id: 'ua-gi', name: 'Ủa gì?', group: 'Bất ngờ', sound: 3 },
   { id: 'nin', name: 'Nín!', group: 'Chọc', sound: 6 },
   { id: 'binh-tinh-nao', name: 'Bình tĩnh nào', group: 'Than', sound: 1 },
   { id: 'toi-cong-chuyen', name: 'Tới công chuyện!', group: 'Bất ngờ', sound: 2 },
   { id: 'choi-nua-khong', name: 'Chơi nữa không?', group: 'Chọc', sound: 5 },
+  { id: 'bo-may-nhin', name: 'Bố mày nhịn', group: 'Than', sound: 7 },
+  { id: 'danh-chet-cha', name: 'Đánh chết cha', group: 'Chọc', sound: 8 },
+  { id: 'ghe-chu', name: 'Ghê chưa!', group: 'Bất ngờ', sound: 9 },
+  { id: 'sao-may-ngu-the', name: 'Sao mày ngu thế hả con?', group: 'Chọc', sound: 10 },
 ];
-export const MEME_MS = 5000; // mọi đoạn nhạc dài 5 giây
+export const MEME_MS = 5000; // hình hiện 5 giây; nhạc dài 2–5 giây
 export const FLY_MS = 500;
 export const COOLDOWN = 5000; // L1
 const PER_MINUTE = 6, PER_PAIR = 3, QUEUE = 2; // L2, L3, L4
